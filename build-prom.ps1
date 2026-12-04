@@ -16,6 +16,9 @@ param(
   [switch]$NoVariants,
   [switch]$KeepModelCodes,   # by default model codes (R-9, M-63+M-64...) are removed from titles / descriptions
   [switch]$StripBrandCode,   # write the article without the brand prefix: VAYS-182221 -> 182221
+  [int]$MaxPhotos = 10,      # prom: photos per card; her own Prom cards show 10
+  [string]$MainCodesFile = (Join-Path $PSScriptRoot 'main-colours.txt'),   # articles the client chose as the main colour of their model
+  [switch]$SplitCombined,    # prom: plain colours and two-tone colours ("антрацит / білий фасад") of one model become two cards
   # synthetic: UA in <name>/<description>, RU in *_ru (same layout as the files already sent to Synthetic)
   # prom:      RU in <name>/<description>, UA in *_ua (Prom.ua import layout)
   [ValidateSet('synthetic', 'prom')] [string]$Format = 'synthetic'
@@ -341,7 +344,7 @@ foreach ($o in $offers) {
 # ======================================================================
 #  VARIANT GROUPS
 # ======================================================================
-$stats = @{ split = 0; ungrouped = 0; droppedParams = New-Object System.Collections.Generic.List[string]; fixedParams = New-Object System.Collections.Generic.List[string] }
+$stats = @{ split = 0; splitTwoTone = 0; ungrouped = 0; droppedParams = New-Object System.Collections.Generic.List[string]; fixedParams = New-Object System.Collections.Generic.List[string] }
 if (-not $NoVariants) {
   foreach ($pass in 1, 2) {
     foreach ($g in ($items | Group-Object key)) {
@@ -349,6 +352,13 @@ if (-not $NoVariants) {
       if (-not $dup.Count) { continue }
       if ($pass -eq 1) { foreach ($it in $g.Group) { $it.key = "$($it.key)|$($it.coreUa.ToLower())" }; $stats.split++ }
       else { foreach ($d in $dup) { foreach ($it in $d.Group) { $it.key = "single|$($it.id)"; $stats.ungrouped++ } } }
+    }
+  }
+  if ($SplitCombined) {
+    # client 2026-12-01: one model with plain and two-tone colours -> two cards, each with its own variants
+    foreach ($g in ($items | Group-Object key)) {
+      $two = @($g.Group | Where-Object { $_.color -match '/' })
+      if ($two.Count -and $two.Count -lt $g.Count) { foreach ($it in $two) { $it.key = "$($it.key)|two-tone" }; $stats.splitTwoTone++ }
     }
   }
   $usedIds = @{}
@@ -621,11 +631,23 @@ foreach ($gid in $byGroup.Keys) { $GroupColors[$gid] = @($byGroup[$gid] | ForEac
 # The turn is kept per product type, so e.g. neighbouring chests of drawers are white, wenge, sonoma...
 $palette = @('білий', 'венге темний', 'дуб сонома', 'бетон', 'дуб аппалачі', 'антрацит')
 $ordered = New-Object System.Collections.Generic.List[object]; $placed = @{}; $typeTurn = @{}; $mainStats = @{}
+# the client's own choice wins (her xlsx of 2026-12-01, column F = 1)
+$MainSet = New-Object 'System.Collections.Generic.HashSet[string]'
+if ($Format -eq 'prom' -and $MainCodesFile -and (Test-Path -LiteralPath $MainCodesFile)) {
+  foreach ($ln in (Get-Content -LiteralPath $MainCodesFile -Encoding UTF8)) { $ln = ($ln -replace '#.*$', '').Trim(); if ($ln) { [void]$MainSet.Add($ln) } }
+}
+$mainChosen = @{ used = 0; outOfStock = 0; twoInOneCard = 0 }
 foreach ($it in $items) {
   if (-not $it.groupId) { $ordered.Add($it); continue }
   if ($placed.ContainsKey($it.groupId)) { continue }
   $placed[$it.groupId] = $true
   $members = $byGroup[$it.groupId]; $main = $null; $gi = [int]$typeTurn["$($it.type)"]; $pick = -1
+  $chosen = @($members | Where-Object { $MainSet.Contains($_.vc) } | Sort-Object { -not $_.avail })
+  if ($chosen.Count) {
+    $main = $chosen[0]; $mainChosen.used++
+    if (-not $main.avail) { $mainChosen.outOfStock++ }
+    if ($chosen.Count -gt 1) { $mainChosen.twoInOneCard++ }
+  }
   for ($k = 0; $k -lt $palette.Count -and -not $main; $k++) {
     $base = $palette[($gi + $k) % $palette.Count]
     $cand = @($members | Where-Object { $_.avail -and (($_.color -split ' / ')[0] -eq $base) } | Sort-Object { $_.color.Contains('/') })
@@ -637,6 +659,23 @@ foreach ($it in $items) {
   $mb = ($main.color -split ' / ')[0]; $mainStats[$mb] = 1 + [int]$mainStats[$mb]
   $ordered.Add($main)
   foreach ($m in $members) { if (-not [object]::ReferenceEquals($m, $main)) { $ordered.Add($m) } }
+}
+
+# prom: the main card of a model also shows the other colours. After its own photos come the colours in stock
+# (first photo of each, then the second ones), then the rest, up to $MaxPhotos (client, 2026-11-30)
+$photoStats = @{ cards = 0; full = 0 }
+if ($Format -eq 'prom') {
+  foreach ($gid in $byGroup.Keys) {
+    $m0 = @($ordered | Where-Object { $_.groupId -eq $gid })
+    $set = New-Object System.Collections.Generic.List[string]; $seenPic = @{}
+    foreach ($pic in $m0[0].pics) { if (-not $seenPic[$pic]) { $seenPic[$pic] = $true; $set.Add($pic) } }
+    $others = @($m0 | Select-Object -Skip 1)
+    foreach ($part in @(, @($others | Where-Object { $_.avail })) + @(, @($others | Where-Object { -not $_.avail }))) {
+      for ($k = 0; $k -lt 10; $k++) { foreach ($m in $part) { if ($k -lt $m.pics.Count -and -not $seenPic[$m.pics[$k]]) { $seenPic[$m.pics[$k]] = $true; $set.Add($m.pics[$k]) } } }
+    }
+    $photoStats.cards++; if ($set.Count -le $MaxPhotos) { $photoStats.full++ }
+    $m0[0].pics = @($set | Select-Object -First $MaxPhotos)
+  }
 }
 
 # ======================================================================
@@ -739,6 +778,12 @@ $nGroups = @($grouped | Group-Object groupId).Count
 "groups split by name: $($stats.split); offers left ungrouped (duplicate colour): $($stats.ungrouped); max title length: $maxName"
 "dimensions taken from the title (supplier params wrong): $dimFixes offers"
 "main colour per model: " +(($mainStats.Keys | Sort-Object | ForEach-Object { "$_ $($mainStats[$_])" }) -join ', ')
+if ($Format -eq 'prom') { "main cards with photos of other colours: $($photoStats.cards); all photos fit in $($photoStats.full)" }
+if ($MainSet.Count) {
+  $missing = @($MainSet | Where-Object { $c = $_; -not @($items | Where-Object { $_.vc -eq $c }).Count })
+  "client's main colours: $($MainSet.Count) listed, used in $($mainChosen.used) cards ($($mainChosen.outOfStock) out of stock); cards with two of her marks: $($mainChosen.twoInOneCard); not in the feed: $($missing.Count) $($missing -join ' ')"
+}
+if ($SplitCombined) { "models split into plain + two-tone cards: $($stats.splitTwoTone)" }
 if (-not $KeepModelCodes) { "model codes removed from titles; kept for $clashModels models whose titles would otherwise be identical" }
 if ($stats.fixedParams.Count) { "supplier typos fixed by majority: " + ($stats.fixedParams -join '; ') }
 if ($stats.droppedParams.Count) { "params removed to keep variants consistent: " + ($stats.droppedParams -join '; ') }
