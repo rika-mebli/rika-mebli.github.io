@@ -636,24 +636,24 @@ $MainSet = New-Object 'System.Collections.Generic.HashSet[string]'
 if ($Format -eq 'prom' -and $MainCodesFile -and (Test-Path -LiteralPath $MainCodesFile)) {
   foreach ($ln in (Get-Content -LiteralPath $MainCodesFile -Encoding UTF8)) { $ln = ($ln -replace '#.*$', '').Trim(); if ($ln) { [void]$MainSet.Add($ln) } }
 }
-$mainChosen = @{ used = 0; outOfStock = 0; twoInOneCard = 0 }
+# client 2026-12-04: the main colour must be in stock, so her mark counts only while that colour is in stock
+$mainChosen = @{ used = 0; replaced = 0; noStock = 0; twoInOneCard = 0 }
 foreach ($it in $items) {
   if (-not $it.groupId) { $ordered.Add($it); continue }
   if ($placed.ContainsKey($it.groupId)) { continue }
   $placed[$it.groupId] = $true
   $members = $byGroup[$it.groupId]; $main = $null; $gi = [int]$typeTurn["$($it.type)"]; $pick = -1
   $chosen = @($members | Where-Object { $MainSet.Contains($_.vc) } | Sort-Object { -not $_.avail })
-  if ($chosen.Count) {
-    $main = $chosen[0]; $mainChosen.used++
-    if (-not $main.avail) { $mainChosen.outOfStock++ }
-    if ($chosen.Count -gt 1) { $mainChosen.twoInOneCard++ }
-  }
+  if ($chosen.Count -gt 1) { $mainChosen.twoInOneCard++ }
+  if ($chosen.Count -and $chosen[0].avail) { $main = $chosen[0]; $mainChosen.used++ }
   for ($k = 0; $k -lt $palette.Count -and -not $main; $k++) {
     $base = $palette[($gi + $k) % $palette.Count]
     $cand = @($members | Where-Object { $_.avail -and (($_.color -split ' / ')[0] -eq $base) } | Sort-Object { $_.color.Contains('/') })
     if ($cand.Count) { $main = $cand[0]; $pick = ($gi + $k) % $palette.Count }
   }
   if (-not $main) { $main = @($members | Where-Object { $_.avail })[0] }
+  if ($chosen.Count -and $main -and -not [object]::ReferenceEquals($main, $chosen[0])) { $mainChosen.replaced++ }
+  if (-not $main -and $chosen.Count) { $main = $chosen[0]; $mainChosen.noStock++ }   # nothing in stock: her choice stays
   if (-not $main) { $main = $members[0] }
   $typeTurn["$($it.type)"] = $(if ($pick -ge 0) { $pick + 1 } else { $gi + 1 })
   $mb = ($main.color -split ' / ')[0]; $mainStats[$mb] = 1 + [int]$mainStats[$mb]
@@ -781,7 +781,7 @@ $nGroups = @($grouped | Group-Object groupId).Count
 if ($Format -eq 'prom') { "main cards with photos of other colours: $($photoStats.cards); all photos fit in $($photoStats.full)" }
 if ($MainSet.Count) {
   $missing = @($MainSet | Where-Object { $c = $_; -not @($items | Where-Object { $_.vc -eq $c }).Count })
-  "client's main colours: $($MainSet.Count) listed, used in $($mainChosen.used) cards ($($mainChosen.outOfStock) out of stock); cards with two of her marks: $($mainChosen.twoInOneCard); not in the feed: $($missing.Count) $($missing -join ' ')"
+  "client's main colours: $($MainSet.Count) listed; main in $($mainChosen.used) cards; out of stock, so replaced by a colour in stock: $($mainChosen.replaced); kept because the whole card is out of stock: $($mainChosen.noStock); cards with two of her marks: $($mainChosen.twoInOneCard); not in the feed: $($missing.Count) $($missing -join ' ')"
 }
 if ($SplitCombined) { "models split into plain + two-tone cards: $($stats.splitTwoTone)" }
 if (-not $KeepModelCodes) { "model codes removed from titles; kept for $clashModels models whose titles would otherwise be identical" }
