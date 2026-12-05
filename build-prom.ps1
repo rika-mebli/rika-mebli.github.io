@@ -19,6 +19,7 @@ param(
   [int]$MaxPhotos = 10,      # prom: photos per card; her own Prom cards show 10
   [string]$MainCodesFile = (Join-Path $PSScriptRoot 'main-colours.txt'),   # articles the client chose as the main colour of their model
   [switch]$SplitCombined,    # prom: plain colours and two-tone colours ("антрацит / білий фасад") of one model become two cards
+  [string]$PromBasesFile = (Join-Path $PSScriptRoot 'prom-bases.txt'),   # prom: the main of each existing card on Prom (import cannot change it)
   # synthetic: UA in <name>/<description>, RU in *_ru (same layout as the files already sent to Synthetic)
   # prom:      RU in <name>/<description>, UA in *_ua (Prom.ua import layout)
   [ValidateSet('synthetic', 'prom')] [string]$Format = 'synthetic'
@@ -637,7 +638,13 @@ if ($Format -eq 'prom' -and $MainCodesFile -and (Test-Path -LiteralPath $MainCod
   foreach ($ln in (Get-Content -LiteralPath $MainCodesFile -Encoding UTF8)) { $ln = ($ln -replace '#.*$', '').Trim(); if ($ln) { [void]$MainSet.Add($ln) } }
 }
 # client 2026-12-04: the main colour must be in stock, so her mark counts only while that colour is in stock
-$mainChosen = @{ used = 0; replaced = 0; noStock = 0; twoInOneCard = 0 }
+$mainChosen = @{ used = 0; replaced = 0; noStock = 0; twoInOneCard = 0; promBase = 0; promBaseNoStock = 0 }
+# Prom keeps the main of an existing card whatever the file says (tested 2026-12-05), so the photos of the other
+# colours must go to that card, or it is left with one photo
+$PromBases = New-Object 'System.Collections.Generic.HashSet[string]'
+if ($Format -eq 'prom' -and $PromBasesFile -and (Test-Path -LiteralPath $PromBasesFile)) {
+  foreach ($ln in (Get-Content -LiteralPath $PromBasesFile -Encoding UTF8)) { $ln = ($ln -replace '#.*$', '').Trim(); if ($ln) { [void]$PromBases.Add($ln) } }
+}
 foreach ($it in $items) {
   if (-not $it.groupId) { $ordered.Add($it); continue }
   if ($placed.ContainsKey($it.groupId)) { continue }
@@ -645,7 +652,9 @@ foreach ($it in $items) {
   $members = $byGroup[$it.groupId]; $main = $null; $gi = [int]$typeTurn["$($it.type)"]; $pick = -1
   $chosen = @($members | Where-Object { $MainSet.Contains($_.vc) } | Sort-Object { -not $_.avail })
   if ($chosen.Count -gt 1) { $mainChosen.twoInOneCard++ }
-  if ($chosen.Count -and $chosen[0].avail) { $main = $chosen[0]; $mainChosen.used++ }
+  $onProm = @($members | Where-Object { $PromBases.Contains($_.vc) })
+  if ($onProm.Count) { $main = $onProm[0]; $mainChosen.promBase++; if (-not $main.avail -and @($members | Where-Object { $_.avail }).Count) { $mainChosen.promBaseNoStock++ } }
+  if (-not $main -and $chosen.Count -and $chosen[0].avail) { $main = $chosen[0]; $mainChosen.used++ }
   for ($k = 0; $k -lt $palette.Count -and -not $main; $k++) {
     $base = $palette[($gi + $k) % $palette.Count]
     $cand = @($members | Where-Object { $_.avail -and (($_.color -split ' / ')[0] -eq $base) } | Sort-Object { $_.color.Contains('/') })
@@ -784,6 +793,7 @@ if ($MainSet.Count) {
   "client's main colours: $($MainSet.Count) listed; main in $($mainChosen.used) cards; out of stock, so replaced by a colour in stock: $($mainChosen.replaced); kept because the whole card is out of stock: $($mainChosen.noStock); cards with two of her marks: $($mainChosen.twoInOneCard); not in the feed: $($missing.Count) $($missing -join ' ')"
 }
 if ($SplitCombined) { "models split into plain + two-tone cards: $($stats.splitTwoTone)" }
+if ($PromBases.Count) { "main kept as on Prom: $($mainChosen.promBase) cards; of them out of stock while another colour is in stock: $($mainChosen.promBaseNoStock)" }
 if (-not $KeepModelCodes) { "model codes removed from titles; kept for $clashModels models whose titles would otherwise be identical" }
 if ($stats.fixedParams.Count) { "supplier typos fixed by majority: " + ($stats.fixedParams -join '; ') }
 if ($stats.droppedParams.Count) { "params removed to keep variants consistent: " + ($stats.droppedParams -join '; ') }
