@@ -19,11 +19,18 @@ param(
   [int]$MaxPhotos = 10,      # prom: photos per card; her own Prom cards show 10
   [string]$MainCodesFile = (Join-Path $PSScriptRoot 'main-colours.txt'),   # articles the client chose as the main colour of their model
   [switch]$SplitCombined,    # prom: plain colours and two-tone colours ("антрацит / білий фасад") of one model become two cards
+  [string]$GroupSalt = '',   # prom: mixed into every group_id, so Prom builds new cards (it cannot change the main of an existing card)
   [string]$PromBasesFile = (Join-Path $PSScriptRoot 'prom-bases.txt'),   # prom: the main of each existing card on Prom (import cannot change it)
   # synthetic: UA in <name>/<description>, RU in *_ru (same layout as the files already sent to Synthetic)
   # prom:      RU in <name>/<description>, UA in *_ua (Prom.ua import layout)
   [ValidateSet('synthetic', 'prom')] [string]$Format = 'synthetic'
 )
+# Prom cards were rebuilt on 2026-12-08 (client: plain and two-tone colours apart, main colour in stock): every Prom
+# file must keep that split and those group ids, or Prom rejects the offers of the cards whose group or main differs.
+if ($Format -eq 'prom') {
+  if (-not $PSBoundParameters.ContainsKey('SplitCombined')) { $SplitCombined = [switch]$true }
+  if (-not $PSBoundParameters.ContainsKey('GroupSalt')) { $GroupSalt = '|2026-12' }
+}
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $IC = [Text.RegularExpressions.RegexOptions]::IgnoreCase
@@ -367,7 +374,7 @@ if (-not $NoVariants) {
   $names = [string[]]@($multi | ForEach-Object { $_.Name }); [Array]::Sort($names, [StringComparer]::Ordinal)
   $byName = @{}; foreach ($g in $multi) { $byName[$g.Name] = $g }
   foreach ($g in ($names | ForEach-Object { $byName[$_] })) {
-    $gid = [int64]((Get-Hash32 $g.Name) % 999999999) + 1
+    $gid = [int64]((Get-Hash32 ($g.Name + $GroupSalt)) % 999999999) + 1
     while ($usedIds.ContainsKey($gid)) { $gid = ($gid % 999999999) + 1 }
     $usedIds[$gid] = $true
     foreach ($it in $g.Group) { $it.groupId = $gid }
