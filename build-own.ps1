@@ -809,7 +809,7 @@ foreach ($it in $ordered) {
 }
 Write-SyCategories $w $syCodes.ToArray() $syFallback
 $w.WriteStartElement('offers')
-$maxName = 0; $other = 0
+$maxName = 0; $other = 0; $syCoded = 0; $syWith = 0
 foreach ($it in $ordered) {
   if ($it.kind -eq 'other') { $other++ }
   $ua = Get-Texts $it 'ua'; $ru = Get-Texts $it 'ru'
@@ -827,7 +827,16 @@ foreach ($it in $ordered) {
   $w.WriteStartElement('description_ru'); $w.WriteCData((Safe-CData $ru.desc)); $w.WriteEndElement()
   $w.WriteElementString('keywords', $ua.kw); $w.WriteElementString('keywords_ru', $ru.kw)
   $params = Get-Params $it
-  foreach ($pk in $params.Keys) { $w.WriteStartElement('param'); $w.WriteAttributeString('name', $pk); if ($ParamUnit.ContainsKey($pk)) { $w.WriteAttributeString('unit', $ParamUnit[$pk]) }; $w.WriteString($params[$pk]); $w.WriteEndElement() }
+  # Synthetic reads only params with its own codes (sy_attr_code); a coded param replaces ours of the same name
+  $syp = Get-SyParams $(if ($it.sy) { $it.sy[1] } else { '' }) @{
+    color = $(if ($it.color) { $it.color.ua }); W = $params['Ширина']; D = $params['Глибина']; H = $params['Висота']; diam = $params['Діаметр']
+    drawers = $it.drawers; country = $params['Країна виробник']; body = $(if ($it.ldsp) { 'ДСП' }); top = $(if ($it.ldsp) { 'ДСП' })
+    material = $(switch ($it.frameMat) { 'metal' { 'Метал' } 'mdf' { 'МДФ' } 'ldsp' { 'ДСП' } default { '' } })
+    dims = $(if ($it.kind -ne 'lamp') { Get-SizeText $it 'ua' })
+  }
+  Write-SyParams $w $syp
+  $coded = @{}; foreach ($sp in $syp) { $coded[$sp.name] = $true }; $syCoded += $syp.Count; if ($syp.Count) { $syWith++ }
+  foreach ($pk in $params.Keys) { if ($coded[$pk]) { continue }; $w.WriteStartElement('param'); $w.WriteAttributeString('name', $pk); if ($ParamUnit.ContainsKey($pk)) { $w.WriteAttributeString('unit', $ParamUnit[$pk]) }; $w.WriteString($params[$pk]); $w.WriteEndElement() }
   $w.WriteEndElement()
 }
 $w.WriteEndElement(); $w.WriteEndElement(); $w.WriteEndElement()
@@ -836,6 +845,7 @@ $w.WriteEndDocument(); $w.Flush(); $w.Close()
 "written: $outPath"
 "source offers: $($offers.Count); VAYS skipped: $skippedVays; own goods: $($items.Count)"
 "cards: $($ordered.Count) (in stock: $(@($ordered | Where-Object { $_.avail }).Count)); copies merged: $($items.Count - $kept.Count) in $($merged.Count) cases ($priceConflicts with different prices); titles with 'варіант N': $variantTitles; max title length: $maxName"
+"Synthetic coded params: $syCoded in $syWith offers"
 "by kind: " + ((@($ordered | Group-Object { $_.kind } | Sort-Object Count -Descending | ForEach-Object { "$($_.Name) $($_.Count)" })) -join ', ')
 if ($other) { Write-Warning "$other goods of an unknown type got their own Prom title" }
 "Synthetic categories: " + ((@($ordered | Where-Object { $_.sy } | Group-Object { $SyCatName[$_.sy[0]] } | Sort-Object Count -Descending | ForEach-Object { "$($_.Name) $($_.Count)" })) -join ', ')

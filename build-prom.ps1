@@ -755,7 +755,7 @@ if ($Format -eq 'synthetic') {
 }
 
 $w.WriteStartElement('offers')
-$maxName = 0; $unknownTypes = @{}
+$maxName = 0; $unknownTypes = @{}; $syStats = @{}
 foreach ($it in $ordered) {
   if (-not $Types.ContainsKey($it.type)) { $unknownTypes[$it.type] = $true }
   $ua = Get-Texts $it 'ua'; $ru = Get-Texts $it 'ru'
@@ -781,7 +781,22 @@ foreach ($it in $ordered) {
   $w.WriteElementString('keywords', $main.kw)
   $w.WriteElementString("keywords$sfx", $alt.kw)
   if ($Format -ne 'synthetic') { $w.WriteElementString('quantity_in_stock', "$($it.qty)") }
-  foreach ($k in $it.params.Keys) { $w.WriteStartElement('param'); $w.WriteAttributeString('name', $k); if ($ParamUnit.ContainsKey($k)) { $w.WriteAttributeString('unit', $ParamUnit[$k]) }; $w.WriteString($it.params[$k]); $w.WriteEndElement() }
+  $coded = @{}
+  if ($Format -eq 'synthetic' -and $it.sy) {
+    # Synthetic reads only params with its own codes (sy_attr_code); a coded param replaces ours of the same name
+    $pp = $it.params
+    $syp = Get-SyParams $it.sy[1] @{
+      color = $it.color; W = $pp['Ширина']; D = $pp['Глибина']; H = $pp['Висота']
+      drawers = $pp['Кількість шухляд']; doors = $pp['Кількість дверей']; country = $pp['Країна виробник']
+      body = $(if ($pp['Корпус (каркас)'] -match 'ДСП') { 'ДСП' }); facade = $(if ($pp['Матеріал фасаду'] -match 'ДСП') { 'ЛДСП' })
+      top = $pp['Матеріал стільниці']; material = $pp['Матеріал']; style = $pp['Стиль']; shape = $pp['Форма']
+      dims = $(if ($it.dims) { ($it.dims -replace 'x', ' x ') + ' см' })
+    }
+    Write-SyParams $w $syp
+    foreach ($p in $syp) { $coded[$p.name] = $true }
+    $syStats[$it.sy[1]] = 1 + [int]$syStats[$it.sy[1]]; $syStats['params'] = $syp.Count + [int]$syStats['params']
+  }
+  foreach ($k in $it.params.Keys) { if ($coded[$k]) { continue }; $w.WriteStartElement('param'); $w.WriteAttributeString('name', $k); if ($ParamUnit.ContainsKey($k)) { $w.WriteAttributeString('unit', $ParamUnit[$k]) }; $w.WriteString($it.params[$k]); $w.WriteEndElement() }
   $w.WriteEndElement()
 }
 $w.WriteEndElement(); $w.WriteEndElement(); $w.WriteEndElement()
@@ -795,6 +810,7 @@ $nGroups = @($grouped | Group-Object groupId).Count
 "dimensions taken from the title (supplier params wrong): $dimFixes offers"
 "main colour per model: " +(($mainStats.Keys | Sort-Object | ForEach-Object { "$_ $($mainStats[$_])" }) -join ', ')
 if ($Format -eq 'prom') { "main cards with photos of other colours: $($photoStats.cards); all photos fit in $($photoStats.full)" }
+if ($Format -eq 'synthetic') { "Synthetic coded params: $([int]$syStats['params']) in $(($syStats.Keys | Where-Object { $_ -ne 'params' } | ForEach-Object { $syStats[$_] } | Measure-Object -Sum).Sum) offers; by type: " + (($syStats.Keys | Where-Object { $_ -ne 'params' } | Sort-Object | ForEach-Object { "$_ $($syStats[$_])" }) -join ', ') }
 if ($MainSet.Count) {
   $missing = @($MainSet | Where-Object { $c = $_; -not @($items | Where-Object { $_.vc -eq $c }).Count })
   "client's main colours: $($MainSet.Count) listed; main in $($mainChosen.used) cards; out of stock, so replaced by a colour in stock: $($mainChosen.replaced); kept because the whole card is out of stock: $($mainChosen.noStock); cards with two of her marks: $($mainChosen.twoInOneCard); not in the feed: $($missing.Count) $($missing -join ' ')"
