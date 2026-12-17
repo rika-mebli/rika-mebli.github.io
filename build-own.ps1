@@ -852,3 +852,15 @@ if ($other) { Write-Warning "$other goods of an unknown type got their own Prom 
 if ($syUnmapped.Count) { "no Synthetic category (left in their Prom category): " + ($syUnmapped -join '; ') }
 if ($noPics.Count) { "skipped, no photos on Prom: " + ((@($noPics | ForEach-Object { "$($_.titleUa) [$($_.code)]" })) -join '; ') }
 if ($ReportFile) { $merged | Sort-Object | Set-Content -Path $ReportFile -Encoding utf8 }
+
+# ---- Prom price / stock update feed (build-update.ps1), built in this step on GitHub because it needs the same
+#      secret link; it never fails this feed, and if it cannot be built the copy already online is kept ----
+if ($env:GITHUB_ACTIONS -eq 'true') {
+  $updPath = Join-Path (Split-Path -Parent $outPath) 'prom-update.xml'
+  try { & (Join-Path $PSScriptRoot 'build-update.ps1') -Own $Source -OutFile $updPath }
+  catch {
+    Write-Warning "prom-update.xml not built: $($_.Exception.Message)"
+    try { Invoke-WebRequest 'https://rika-mebli.github.io/prom-update.xml' -OutFile $updPath -UseBasicParsing -TimeoutSec 120; 'prom-update.xml: kept the previous copy' }
+    catch { Remove-Item $updPath -ErrorAction SilentlyContinue }
+  }
+}
