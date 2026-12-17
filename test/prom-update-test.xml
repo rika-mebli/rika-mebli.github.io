@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<yml_catalog date="2026-12-18 00:37">
+  <shop>
+    <name>Rika-mebli</name>
+    <company>Rika-mebli</company>
+    <url>https://rika-mebli.com/</url>
+    <currencies>
+      <currency id="UAH" rate="1" />
+    </currencies>
+    <offers>
+      <offer id="8378" available="14">
+        <name>Стол журнальный на колесах Эверест Визит венге темный (DTM-2128), Rika-mebli</name>
+        <name_ua>Стіл журнальний на колесах Еверест Візит венге темний (DTM-2128), Rika-mebli</name_ua>
+        <vendorCode>DTM-2128</vendorCode>
+        <price>1151</price>
+        <currencyId>UAH</currencyId>
+        <quantity_in_stock>0</quantity_in_stock>
+      </offer>
+      <offer id="16995" available="true" group_id="479580256">
+        <name>Стол письменный с полкой Doros Барт 100х55х78,1 см Дуб евок (DRS-011427), Rika-mebli</name>
+        <name_ua>Стіл письмовий з полицею Doros Барт 100х55х78,1 см Дуб евок (DRS-011427), Rika-mebli</name_ua>
+        <vendorCode>DRS-011427</vendorCode>
+        <price>4426</price>
+        <currencyId>UAH</currencyId>
+        <quantity_in_stock>18</quantity_in_stock>
+      </offer>
+      <offer id="16996" available="21" group_id="479580256">
+        <name>Стол письменный с полкой Doros Барт 100х55х78,1 см Белый (DRS-011428), Rika-mebli</name>
+        <name_ua>Стіл письмовий з полицею Doros Барт 100х55х78,1 см Білий (DRS-011428), Rika-mebli</name_ua>
+        <vendorCode>DRS-011428</vendorCode>
+        <price>4426</price>
+        <currencyId>UAH</currencyId>
+        <quantity_in_stock>0</quantity_in_stock>
+      </offer>
+      <offer id="16997" available="true" group_id="479580256">
+        <name>Стол письменный с полкой Doros Барт 100х55х78,1 см Дуб сонома (DRS-011429), Rika-mebli</name>
+        <name_ua>Стіл письмовий з полицею Doros Барт 100х55х78,1 см Дуб сонома (DRS-011429), Rika-mebli</name_ua>
+        <vendorCode>DRS-011429</vendorCode>
+        <price>4426</price>
+        <currencyId>UAH</currencyId>
+        <quantity_in_stock>4</quantity_in_stock>
+      </offer>
+      <offer id="41540" available="30">
+        <name>Кресло компьютерное с подлокотниками Perfect Home OC - 618w Серый (PFH - 092056), Rika-mebli</name>
+        <name_ua>Крісло комп&apos;ютерне з підлокітниками Perfect Home OC-618W Сірий (PFH-092056), Rika-mebli</name_ua>
+        <vendorCode>PFH-092056</vendorCode>
+        <price>1999</price>
+        <currencyId>UAH</currencyId>
+        <quantity_in_stock>0</quantity_in_stock>
+      </offer>
+    </offers>
+  </shop>
+</yml_catalog>
