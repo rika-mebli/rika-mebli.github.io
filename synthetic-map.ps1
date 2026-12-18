@@ -102,7 +102,7 @@ function Write-SyCategories($w, [string[]]$codes, $fallback) {
 #  ATTRIBUTES (Synthetic 2026-11-30: "attribute values are missing in the files")
 # ======================================================================
 # Dictionaries exported from Правила синхронізації > Завантажити атрибути / Завантажити значення атрибутів (CSV),
-# one pair per category Synthetic has opened (2026-12-09: 9 categories). When it opens more categories, export
+# one pair per category Synthetic has opened (2026-12-09: 9 categories; 2026-12-18: + шафа, ліжка, тумби для взуття, стільці, барні). When it opens more categories, export
 # their CSVs into synthetic-attrs\ too; nothing else needs to change.
 # <param name="Колір" sy_attr_code="AND-..." sy_value_code="VLD-...">Білий</param>; numbers: sy_unit_code, no value code
 $SyAttrDir = Join-Path $PSScriptRoot 'synthetic-attrs'
@@ -151,7 +151,7 @@ function Find-SyVal([string]$type, $attr, [string[]]$tries) {
 function Get-SyParams([string]$type, [hashtable]$d) {
   $res = New-Object System.Collections.Generic.List[object]
   if (-not $type) { return , $res }
-  $a = Find-SyAttr $type @('Колір', 'Колір корпусу', 'Колір рами')
+  $a = Find-SyAttr $type @('Колір', 'Колір корпусу', 'Колір рами', 'Колір товару')
   if ($a -and $d.color) {
     $seen = @{}
     foreach ($part in ("$($d.color)" -split '\s*/\s*')) {
